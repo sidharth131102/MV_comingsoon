@@ -1,0 +1,10 @@
+# Only track what index.html actually references — ignore everything else
+# (legacy/experimental assets from earlier iterations).
+*
+
+!.gitignore
+!index.html
+!font.png
+!logo_vector_white.png
+!logo_vector_black.png
+!full_video.mp4

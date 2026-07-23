@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Monkeyverse</title>
+<link rel="icon" type="image/png" href="logo_vector_black.png" />
+<style>
+  :root {
+    --bg: #0b0b0c;
+    --fg: #f4f4f2;
+    --accent: #8a7bff;
+  }
+
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  html, body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    overscroll-behavior: none;
+  }
+
+  #stage {
+    width: 100%;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+  }
+
+  #hero-video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  #hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    z-index: 10;
+  }
+
+  #hud .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 2rem 2.5rem;
+  }
+
+  #hud .logo-mark {
+    height: clamp(96px, 13vw, 160px);
+    width: auto;
+    display: block;
+    opacity: 0.95;
+  }
+
+  /* Loader */
+  #loader {
+    position: fixed;
+    inset: 0;
+    background: #000000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.25rem;
+    z-index: 100;
+    transition: opacity 0.6s ease, visibility 0.6s ease;
+  }
+
+  #loader.hidden {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  #loader .mark {
+    height: clamp(48px, 8vw, 88px);
+    width: auto;
+    display: block;
+    opacity: 0.9;
+  }
+
+  #loader-track {
+    width: 220px;
+    height: 2px;
+    background: rgba(255,255,255,0.12);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  #loader-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--fg);
+  }
+
+  #loader .pct {
+    font-size: 0.75rem;
+    opacity: 0.5;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (max-width: 640px) {
+    #hud .top {
+      padding: 1.5rem 1.25rem;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div id="loader">
+  <img class="mark" src="font.png" alt="Monkeyverse" />
+  <div id="loader-track"><div id="loader-fill"></div></div>
+  <div class="pct">0%</div>
+</div>
+
+<div id="hud">
+  <div class="top">
+    <img class="logo-mark" src="logo_vector_white.png" alt="Monkeyverse" />
+  </div>
+</div>
+
+<div id="stage">
+  <video id="hero-video" src="full_video.mp4" muted playsinline preload="auto"></video>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var video = document.getElementById("hero-video");
+  var loader = document.getElementById("loader");
+  var loaderFill = document.getElementById("loader-fill");
+  var loaderPct = document.querySelector("#loader .pct");
+  var played = false;
+  var initialized = false;
+  var pageLoadStart = Date.now();
+  var MIN_LOADER_MS = 3800; // keep the loading effect visible for at least this long
+
+  // Drives the loader bar on its own eased timeline rather than tracking
+  // real buffered bytes, since small/local video files buffer almost
+  // instantly and would make the bar jump straight to 100%.
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  function animateLoaderProgress() {
+    var elapsed = Date.now() - pageLoadStart;
+    var t = Math.min(1, elapsed / MIN_LOADER_MS);
+    var pct = Math.round(easeOutCubic(t) * 96); // hold under 100 until actually ready
+    loaderFill.style.width = pct + "%";
+    loaderPct.textContent = pct + "%";
+
+    if (t < 1 && !initialized) {
+      requestAnimationFrame(animateLoaderProgress);
+    }
+  }
+
+  function hideLoader() {
+    loaderFill.style.width = "100%";
+    loaderPct.textContent = "100%";
+    loader.classList.add("hidden");
+    setTimeout(function () {
+      loader.style.display = "none";
+    }, 650);
+  }
+
+  // Starts playback once when the video first scrolls into view.
+  function watchForEntry() {
+    if (!("IntersectionObserver" in window)) {
+      video.play().catch(function () {});
+      return;
+    }
+
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting && !played) {
+          played = true;
+          video.play().catch(function () {});
+          observer.unobserve(video);
+        }
+      });
+    }, { threshold: 0.5 });
+
+    observer.observe(video);
+  }
+
+  function init() {
+    if (initialized) return;
+    initialized = true;
+    hideLoader();
+    watchForEntry();
+  }
+
+  // Video may load almost instantly on a fast connection, but the loading
+  // effect should still be visible for a bit rather than flashing by.
+  function readyToInit() {
+    var elapsed = Date.now() - pageLoadStart;
+    var remaining = MIN_LOADER_MS - elapsed;
+    if (remaining > 0) {
+      setTimeout(init, remaining);
+    } else {
+      init();
+    }
+  }
+
+  requestAnimationFrame(animateLoaderProgress);
+  video.addEventListener("loadeddata", readyToInit, { once: true });
+
+  // In case something goes very wrong with loading, don't leave the
+  // user staring at a loader forever.
+  setTimeout(function () {
+    if (loader.style.display !== "none") {
+      init();
+    }
+  }, 15000);
+})();
+</script>
+
+</body>
+</html>
